@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Parkour Runner</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #000; font-family: 'Segoe UI', Arial, sans-serif; touch-action: none; -webkit-user-select: none; user-select: none; }
+canvas { display: block; position: absolute; top: 0; left: 0; }
+#bg {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  background: url('background.png') repeat-x bottom center;
+  background-size: auto 100%;
+  z-index: 0;
+}
+#game-canvas { z-index: 1; }
+#ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+#ui > div { pointer-events: auto; }
+
+#start-screen {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.5);
+  z-index: 10;
+}
+#start-screen h1 {
+  font-size: clamp(32px, 8vw, 56px); color: #fff;
+  text-shadow: 0 0 20px rgba(34,139,34,0.8), 0 0 40px rgba(34,139,34,0.4);
+  letter-spacing: 4px; margin-bottom: 15px; text-align: center; padding: 0 10px;
+}
+#start-screen .subtitle { font-size: 18px; color: #ddd; margin-bottom: 40px; }
+#start-screen .prompt {
+  font-size: 22px; color: #fff;
+  animation: blink 1.2s ease-in-out infinite;
+}
+#start-screen .controls-info {
+  margin-top: 30px; color: #ccc; font-size: 14px; text-align: center; line-height: 2.2;
+}
+#start-screen .controls-info span {
+  color: #fff; background: rgba(0,0,0,0.5); padding: 2px 8px; border-radius: 4px; font-size: 13px;
+}
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+#hud {
+  position: absolute; top: 0; left: 0; width: 100%;
+  padding: 15px 25px;
+  display: none;
+}
+#score-display {
+  position: absolute; top: 15px; right: 25px;
+  font-size: 28px; color: #fff; font-weight: bold;
+  text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+}
+#highscore-display {
+  position: absolute; top: 48px; right: 25px;
+  font-size: 14px; color: #eee;
+  text-shadow: 1px 1px 3px rgba(0,0,0,0.8);
+}
+
+#game-over {
+  position: absolute; inset: 0;
+  display: none; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.6);
+  z-index: 10;
+}
+#game-over .result {
+  font-size: clamp(40px, 10vw, 64px); font-weight: bold; color: #f44;
+  text-shadow: 0 0 30px rgba(255,50,0,0.6);
+}
+#game-over .final-score {
+  font-size: 28px; color: #fff; margin-top: 15px;
+}
+#game-over .high-score-msg {
+  font-size: 18px; color: #ff0; margin-top: 8px; display: none;
+}
+#game-over .prompt {
+  font-size: 22px; color: #fff; margin-top: 30px;
+  animation: blink 1.2s ease-in-out infinite;
+}
+
+#level-complete {
+  position: absolute; inset: 0;
+  display: none; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.6);
+  z-index: 10;
+}
+#level-complete .result {
+  font-size: clamp(36px, 8vw, 56px); font-weight: bold; color: #4f4;
+  text-shadow: 0 0 30px rgba(50,255,50,0.6);
+}
+#level-complete .final-score {
+  font-size: 28px; color: #fff; margin-top: 15px;
+}
+#level-complete .prompt {
+  font-size: 22px; color: #fff; margin-top: 30px;
+  animation: blink 1.2s ease-in-out infinite;
+}
+
+#level-display {
+  position: absolute; top: 15px; left: 25px;
+  font-size: 18px; color: #fff; font-weight: bold;
+  text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+}
+
+.touch-device .controls-info.keyboard { display: none; }
+.touch-device .controls-info.touch { display: block !important; }
+.controls-info.touch { display: none; color: #ccc; font-size: 14px; text-align: center; line-height: 2; margin-top: 30px; }
+</style>
+</head>
+<body>
+
+<div id="bg"></div>
+<canvas id="game-canvas"></canvas>
+
+<div id="ui">
+  <div id="start-screen">
+    <h1>PARKOUR RUNNER</h1>
+    <div class="subtitle">Run. Jump. Survive.</div>
+    <div class="prompt" id="start-prompt">Press SPACE to Start</div>
+    <div class="controls-info keyboard">
+      <span>SPACE</span> or <span>&uarr;</span> to Jump
+    </div>
+    <div class="controls-info touch">
+      Tap anywhere to jump
+    </div>
+  </div>
+
+  <div id="hud">
+    <div id="level-display">LEVEL 1</div>
+    <div id="score-display">0</div>
+    <div id="highscore-display">HI 0</div>
+  </div>
+
+  <div id="level-complete">
+    <div class="result" id="level-complete-text">LEVEL 1 COMPLETE!</div>
+    <div class="final-score" id="level-complete-score">Score: 5000</div>
+    <div class="prompt" id="level-complete-prompt">Press SPACE for Next Level</div>
+  </div>
+
+  <div id="game-over">
+    <div class="result">GAME OVER</div>
+    <div class="final-score" id="final-score">Score: 0</div>
+    <div class="high-score-msg" id="high-score-msg">NEW HIGH SCORE!</div>
+    <div class="prompt" id="gameover-prompt">Press SPACE to Restart</div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════
+const CONFIG = {
+  GAME_SPEED_INITIAL: 350,
+  GAME_SPEED_MAX: 900,
+  SPEED_INCREMENT: 0,
+  GRAVITY: 2800,
+  JUMP_VELOCITY: -580,
+  GROUND_Y_RATIO: 0.96,
+  STICKMAN_X_RATIO: 0.15,
+  STICKMAN_SCALE: 1,
+  OBSTACLE_SPAWN_MIN: 280,
+  OBSTACLE_SPAWN_MAX: 550,
+  SCORE_PER_SECOND: 10,
+  OBSTACLE_BONUS: 50,
+  MILESTONE_INTERVAL: 500,
+  BG_SPEED_RATIO: 0.12,
+  LEVEL_SCORE_TARGET: 5000,
+  SPEED_PER_LEVEL: 30,
+};
+
+const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+// ═══════════════════════════════════════════
+// DOM REFS
+// ═══════════════════════════════════════════
+const bgEl = document.getElementById('bg');
+const startScreen = document.getElementById('start-screen');
+const hudEl = document.getElementById('hud');
+const scoreDisplay = document.getElementById('score-display');
+const highscoreDisplay = document.getElementById('highscore-display');
+const gameOverScreen = document.getElementById('game-over');
+const finalScoreEl = document.getElementById('final-score');
+const highScoreMsgEl = document.getElementById('high-score-msg');
+const levelCompleteScreen = document.getElementById('level-complete');
+const levelCompleteText = document.getElementById('level-complete-text');
+const levelCompleteScoreEl = document.getElementById('level-complete-score');
+const levelDisplay = document.getElementById('level-display');
+
+if (isTouchDevice) {
+  document.body.classList.add('touch-device');
+  document.getElementById('start-prompt').textContent = 'Tap to Start';
+  document.getElementById('gameover-prompt').textContent = 'Tap to Restart';
+  document.getElementById('level-complete-prompt').textContent = 'Tap for Next Level';
+}
+
+// ═══════════════════════════════════════════
+// BACKGROUND MUSIC
+// ═══════════════════════════════════════════
+const bgMusic = new Audio('music.mp3');
+bgMusic.loop = true;
+bgMusic.volume = 0.35;
+
+function startMusic() {
+  bgMusic.play().catch(() => {});
+}
+
+function stopMusic() {
+  bgMusic.pause();
+  bgMusic.currentTime = 0;
+}
+
+// ═══════════════════════════════════════════
+// AUDIO SYSTEM (Web Audio API for SFX)
+// ═══════════════════════════════════════════
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playJumpSound() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.1);
+  gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+}
+
+function playLandSound() {
+  if (!audioCtx) return;
+  const bufferSize = audioCtx.sampleRate * 0.05;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass'; filter.frequency.value = 200;
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+  src.connect(filter).connect(gain).connect(audioCtx.destination);
+  src.start(); src.stop(audioCtx.currentTime + 0.08);
+}
+
+function playDeathSound() {
+  if (!audioCtx) return;
+  const bufferSize = audioCtx.sampleRate * 0.3;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize) ** 0.5;
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass'; filter.frequency.setValueAtTime(800, audioCtx.currentTime);
+  filter.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.3);
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+  src.connect(filter).connect(gain).connect(audioCtx.destination);
+  src.start(); src.stop(audioCtx.currentTime + 0.3);
+}
+
+function playScorePopSound() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.06);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.06);
+}
+
+function playMilestoneSound() {
+  if (!audioCtx) return;
+  const notes = [523, 659, 784];
+  notes.forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const t = audioCtx.currentTime + i * 0.08;
+    gain.gain.setValueAtTime(0.12, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.2);
+  });
+}
+
+// ═══════════════════════════════════════════
+// SCROLLING BACKGROUND
+// ═══════════════════════════════════════════
+let bgOffset = 0;
+
+function updateBg(dt, speed) {
+  bgOffset += speed * CONFIG.BG_SPEED_RATIO * dt;
+  bgEl.style.backgroundPositionX = -bgOffset + 'px';
+}
+
+// ═══════════════════════════════════════════
+// 2D CANVAS
+// ═══════════════════════════════════════════
+const gameCanvas = document.getElementById('game-canvas');
+const ctx = gameCanvas.getContext('2d');
+
+let W, H, GROUND_Y, STICKMAN_X;
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  gameCanvas.width = W;
+  gameCanvas.height = H;
+  GROUND_Y = H * CONFIG.GROUND_Y_RATIO;
+  STICKMAN_X = W * CONFIG.STICKMAN_X_RATIO;
+  CONFIG.STICKMAN_SCALE = Math.max(0.6, Math.min(1.2, H / 700));
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ═══════════════════════════════════════════
+// STICKMAN
+// ═══════════════════════════════════════════
+const stickman = {
+  x: 0, y: 0, vy: 0,
+  isGrounded: true, isDead: false, jumpsLeft: 2, currentPlatform: null,
+  animPhase: 0, deathRotation: 0, deathVy: 0,
+  wasGrounded: true,
+};
+
+function resetStickman() {
+  stickman.x = STICKMAN_X;
+  stickman.y = GROUND_Y;
+  stickman.vy = 0;
+  stickman.isGrounded = true;
+  stickman.isDead = false;
+  stickman.jumpsLeft = 2;
+  stickman.currentPlatform = null;
+  stickman.animPhase = 0;
+  stickman.deathRotation = 0;
+  stickman.deathVy = 0;
+  stickman.wasGrounded = true;
+}
+
+function drawStickman(ctx) {
+  const s = CONFIG.STICKMAN_SCALE;
+  const headR = 8 * s;
+  const bodyLen = 25 * s;
+  const legLen = 22 * s;
+  const armLen = 18 * s;
+
+  const footY = stickman.y;
+  const hipY = footY - legLen;
+  const shoulderY = hipY - bodyLen;
+  const headY = shoulderY - headR;
+  const cx = stickman.x;
+
+  ctx.save();
+
+  if (stickman.isDead) {
+    ctx.translate(cx, hipY);
+    ctx.rotate(stickman.deathRotation);
+    ctx.translate(-cx, -hipY);
+  }
+
+  ctx.strokeStyle = '#fff';
+  ctx.fillStyle = '#fff';
+  ctx.lineWidth = 3 * s;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // head
+  ctx.beginPath();
+  ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // body
+  ctx.beginPath();
+  ctx.moveTo(cx, shoulderY);
+  ctx.lineTo(cx, hipY);
+  ctx.stroke();
+
+  if (stickman.isGrounded && !stickman.isDead) {
+    // running pose
+    const p = stickman.animPhase;
+    const legSwing = Math.sin(p) * 0.7;
+    const armSwing = Math.sin(p) * 0.5;
+
+    // left leg
+    const lFootX = cx + Math.sin(legSwing) * legLen;
+    const lFootY = hipY + Math.cos(legSwing) * legLen;
+    ctx.beginPath(); ctx.moveTo(cx, hipY); ctx.lineTo(lFootX, lFootY); ctx.stroke();
+
+    // right leg
+    const rFootX = cx + Math.sin(-legSwing) * legLen;
+    const rFootY = hipY + Math.cos(-legSwing) * legLen;
+    ctx.beginPath(); ctx.moveTo(cx, hipY); ctx.lineTo(rFootX, rFootY); ctx.stroke();
+
+    // left arm
+    const laX = cx + Math.sin(-armSwing) * armLen;
+    const laY = shoulderY + Math.cos(-armSwing * 0.5) * armLen;
+    ctx.beginPath(); ctx.moveTo(cx, shoulderY); ctx.lineTo(laX, laY); ctx.stroke();
+
+    // right arm
+    const raX = cx + Math.sin(armSwing) * armLen;
+    const raY = shoulderY + Math.cos(armSwing * 0.5) * armLen;
+    ctx.beginPath(); ctx.moveTo(cx, shoulderY); ctx.lineTo(raX, raY); ctx.stroke();
+  } else {
+    // jump / death pose - tucked
+    ctx.beginPath(); ctx.moveTo(cx, hipY);
+    ctx.lineTo(cx + legLen * 0.3, hipY + legLen * 0.6);
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, hipY);
+    ctx.lineTo(cx - legLen * 0.15, hipY + legLen * 0.65);
+    ctx.stroke();
+
+    // arms up
+    ctx.beginPath(); ctx.moveTo(cx, shoulderY);
+    ctx.lineTo(cx - armLen * 0.6, shoulderY - armLen * 0.5);
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, shoulderY);
+    ctx.lineTo(cx + armLen * 0.5, shoulderY - armLen * 0.6);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════
+// OBSTACLES
+// ═══════════════════════════════════════════
+const boulderImg = new Image();
+boulderImg.src = 'boulder.png';
+const treeImg = new Image();
+treeImg.src = 'tree.png';
+
+const OBSTACLE_TYPES = [
+  { name: 'log_small',  w: 55, h: 38, type: 'rock' },
+  { name: 'log_medium', w: 70, h: 48, type: 'rock' },
+  { name: 'rock_small', w: 45, h: 40, type: 'rock' },
+  { name: 'stump_tall', w: 55, h: 65, type: 'tree' },
+];
+
+let obstacles = [];
+let distSinceLastObstacle = 0;
+let nextObstacleGap = 0;
+
+function pickObstacleGap() {
+  const minGap = Math.max(180, CONFIG.OBSTACLE_SPAWN_MIN - difficultyLevel * 15);
+  const maxGap = Math.max(300, CONFIG.OBSTACLE_SPAWN_MAX - difficultyLevel * 25);
+  return minGap + Math.random() * (maxGap - minGap);
+}
+
+function spawnObstacle() {
+  const typeIdx = Math.floor(Math.random() * OBSTACLE_TYPES.length);
+  const type = OBSTACLE_TYPES[typeIdx];
+  const s = CONFIG.STICKMAN_SCALE;
+  obstacles.push({
+    x: W + 50,
+    w: type.w * s,
+    h: type.h * s,
+    type: type.type,
+    scored: false,
+  });
+}
+
+function drawObstacle(ctx, obs) {
+  const x = obs.x;
+  const y = GROUND_Y - obs.h;
+  const img = obs.type === 'tree' ? treeImg : boulderImg;
+  ctx.drawImage(img, x, y, obs.w, obs.h);
+}
+
+// ═══════════════════════════════════════════
+// PLATFORMS
+// ═══════════════════════════════════════════
+let platforms = [];
+let distSinceLastPlatform = 0;
+let nextPlatformGap = 600;
+
+function pickPlatformGap() {
+  return 500 + Math.random() * 400;
+}
+
+function spawnPlatform() {
+  const w = 120 + Math.random() * 80;
+  const y = GROUND_Y - 35 - Math.random() * 45;
+  platforms.push({ x: W + 50, y, w });
+}
+
+function drawPlatform(ctx, p) {
+  const plankH = 10;
+
+  // Support beams
+  ctx.fillStyle = '#5C3A1E';
+  const beamW = 6;
+  ctx.fillRect(p.x + 12, p.y, beamW, GROUND_Y - p.y);
+  ctx.fillRect(p.x + p.w - 18, p.y, beamW, GROUND_Y - p.y);
+  // Beam highlight
+  ctx.fillStyle = '#7A5230';
+  ctx.fillRect(p.x + 12, p.y, 2, GROUND_Y - p.y);
+  ctx.fillRect(p.x + p.w - 18, p.y, 2, GROUND_Y - p.y);
+
+  // Main plank
+  ctx.fillStyle = '#8B6914';
+  ctx.beginPath();
+  ctx.roundRect(p.x, p.y, p.w, plankH, 2);
+  ctx.fill();
+
+  // Plank segments (vertical lines)
+  ctx.strokeStyle = '#6B4F12';
+  ctx.lineWidth = 1;
+  const segW = p.w / 5;
+  for (let i = 1; i < 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(p.x + segW * i, p.y);
+    ctx.lineTo(p.x + segW * i, p.y + plankH);
+    ctx.stroke();
+  }
+
+  // Wood grain lines
+  ctx.strokeStyle = '#7A5A10';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i < 3; i++) {
+    const gy = p.y + 3 + i * 3;
+    ctx.beginPath();
+    ctx.moveTo(p.x + 4, gy);
+    ctx.lineTo(p.x + p.w - 4, gy);
+    ctx.stroke();
+  }
+
+  // Top highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.fillRect(p.x, p.y, p.w, 2);
+}
+
+// ═══════════════════════════════════════════
+// PARTICLES
+// ═══════════════════════════════════════════
+let particles = [];
+
+function spawnDust(x, y) {
+  for (let i = 0; i < 3; i++) {
+    particles.push({
+      x, y,
+      vx: -Math.random() * 60 - 20,
+      vy: -Math.random() * 40,
+      life: 0.3 + Math.random() * 0.2,
+      maxLife: 0.3 + Math.random() * 0.2,
+      size: 2 + Math.random() * 3,
+    });
+  }
+}
+
+// Score popups
+let scorePopups = [];
+
+function spawnScorePopup(x, y, text) {
+  scorePopups.push({ x, y, text, life: 0.8, maxLife: 0.8 });
+}
+
+// ═══════════════════════════════════════════
+// GAME STATE
+// ═══════════════════════════════════════════
+let gameState = 'MENU';
+let gameSpeed = CONFIG.GAME_SPEED_INITIAL;
+let difficultyLevel = 0;
+let score = 0;
+let highScore = parseInt(localStorage.getItem('parkourHighScore') || '0');
+let gameOverTimer = 0;
+let levelCompleteTimer = 0;
+let currentLevel = 1;
+let groundOffset = 0;
+
+// Screen shake
+let shakeAmount = 0;
+let shakeDuration = 0;
+
+function triggerShake(amount, duration) {
+  shakeAmount = amount;
+  shakeDuration = duration;
+}
+
+highscoreDisplay.textContent = `HI ${highScore}`;
+
+function startGame() {
+  ensureAudio();
+  startMusic();
+  currentLevel = 1;
+  gameState = 'PLAYING';
+  gameSpeed = CONFIG.GAME_SPEED_INITIAL;
+  difficultyLevel = 0;
+  score = 0;
+  obstacles = [];
+  platforms = [];
+  particles = [];
+  scorePopups = [];
+  distSinceLastObstacle = 0;
+  nextObstacleGap = pickObstacleGap();
+  distSinceLastPlatform = 0;
+  nextPlatformGap = pickPlatformGap();
+  groundOffset = 0;
+  shakeAmount = 0;
+  shakeDuration = 0;
+  resetStickman();
+
+  startScreen.style.display = 'none';
+  gameOverScreen.style.display = 'none';
+  levelCompleteScreen.style.display = 'none';
+  hudEl.style.display = 'block';
+  scoreDisplay.textContent = '0';
+  highscoreDisplay.textContent = `HI ${highScore}`;
+  highScoreMsgEl.style.display = 'none';
+  levelDisplay.textContent = `LEVEL ${currentLevel}`;
+}
+
+function triggerLevelComplete() {
+  gameState = 'LEVEL_COMPLETE';
+  levelCompleteTimer = 0;
+  stopMusic();
+  playMilestoneSound();
+
+  const finalScore = Math.floor(score);
+  const isNewHigh = finalScore > highScore;
+  if (isNewHigh) {
+    highScore = finalScore;
+    localStorage.setItem('parkourHighScore', highScore.toString());
+  }
+
+  levelCompleteText.textContent = `LEVEL ${currentLevel} COMPLETE!`;
+  levelCompleteScoreEl.textContent = `Score: ${finalScore}`;
+
+  setTimeout(() => {
+    levelCompleteScreen.style.display = 'flex';
+  }, 400);
+}
+
+function startNextLevel() {
+  currentLevel++;
+  ensureAudio();
+  startMusic();
+  gameState = 'PLAYING';
+  gameSpeed = CONFIG.GAME_SPEED_INITIAL + (currentLevel - 1) * CONFIG.SPEED_PER_LEVEL;
+  difficultyLevel = currentLevel - 1;
+  score = 0;
+  obstacles = [];
+  platforms = [];
+  particles = [];
+  scorePopups = [];
+  distSinceLastObstacle = 0;
+  nextObstacleGap = pickObstacleGap();
+  distSinceLastPlatform = 0;
+  nextPlatformGap = pickPlatformGap();
+  shakeAmount = 0;
+  shakeDuration = 0;
+  resetStickman();
+
+  levelCompleteScreen.style.display = 'none';
+  scoreDisplay.textContent = '0';
+  highscoreDisplay.textContent = `HI ${highScore}`;
+  levelDisplay.textContent = `LEVEL ${currentLevel}`;
+}
+
+function triggerGameOver() {
+  gameState = 'GAME_OVER';
+  gameOverTimer = 0;
+  stickman.isDead = true;
+  stickman.deathVy = -300;
+
+  playDeathSound();
+  triggerShake(8, 0.3);
+  stopMusic();
+
+  const finalScore = Math.floor(score);
+  const isNewHigh = finalScore > highScore;
+  if (isNewHigh) {
+    highScore = finalScore;
+    localStorage.setItem('parkourHighScore', highScore.toString());
+  }
+
+  finalScoreEl.textContent = `Score: ${Math.floor(score)}`;
+  highScoreMsgEl.style.display = isNewHigh ? 'block' : 'none';
+
+  setTimeout(() => {
+    gameOverScreen.style.display = 'flex';
+  }, 600);
+}
+
+// ═══════════════════════════════════════════
+// INPUT
+// ═══════════════════════════════════════════
+function handleJump() {
+  if (gameState === 'MENU') {
+    startGame();
+    return;
+  }
+  if (gameState === 'PLAYING' && stickman.jumpsLeft > 0 && !stickman.isDead) {
+    stickman.vy = stickman.isGrounded ? CONFIG.JUMP_VELOCITY : CONFIG.JUMP_VELOCITY * 0.7;
+    stickman.isGrounded = false;
+    stickman.jumpsLeft--;
+    playJumpSound();
+    return;
+  }
+  if (gameState === 'GAME_OVER' && gameOverTimer > 1) {
+    startGame();
+    return;
+  }
+  if (gameState === 'LEVEL_COMPLETE' && levelCompleteTimer > 1) {
+    startNextLevel();
+  }
+}
+
+window.addEventListener('keydown', e => {
+  if ((e.code === 'Space' || e.code === 'ArrowUp') && !e.repeat) {
+    e.preventDefault();
+    handleJump();
+  }
+});
+
+window.addEventListener('touchstart', e => {
+  e.preventDefault();
+  handleJump();
+}, { passive: false });
+
+window.addEventListener('touchend', e => e.preventDefault(), { passive: false });
+
+// ═══════════════════════════════════════════
+// GAME LOOP
+// ═══════════════════════════════════════════
+let lastTime = 0;
+
+function gameLoop(timestamp) {
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+
+  // Update shake
+  if (shakeDuration > 0) {
+    shakeDuration -= dt;
+    if (shakeDuration <= 0) shakeAmount = 0;
+  }
+
+  const shakeX = shakeAmount > 0 ? (Math.random() - 0.5) * shakeAmount * 2 : 0;
+  const shakeY = shakeAmount > 0 ? (Math.random() - 0.5) * shakeAmount * 2 : 0;
+
+  // ── Update scrolling background ──
+  const bgSpeed = gameState === 'PLAYING' ? gameSpeed : CONFIG.GAME_SPEED_INITIAL * 0.3;
+  updateBg(dt, bgSpeed);
+
+  // ── Clear 2D canvas ──
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (shakeAmount > 0) ctx.translate(shakeX, shakeY);
+
+  // Draw ground line
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  ctx.lineTo(W, GROUND_Y);
+  ctx.stroke();
+
+  // Scrolling ground dashes
+  if (gameState === 'PLAYING' || gameState === 'MENU') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+    const dashSpacing = 30;
+    const speed = gameState === 'PLAYING' ? gameSpeed : CONFIG.GAME_SPEED_INITIAL * 0.3;
+    groundOffset = (groundOffset + speed * dt) % dashSpacing;
+    for (let x = -groundOffset; x < W; x += dashSpacing) {
+      ctx.beginPath();
+      ctx.moveTo(x, GROUND_Y + 5);
+      ctx.lineTo(x + 12, GROUND_Y + 5);
+      ctx.stroke();
+    }
+  }
+
+  // ── State-specific updates ──
+  if (gameState === 'MENU') {
+    stickman.x = STICKMAN_X;
+    stickman.y = GROUND_Y;
+    stickman.animPhase += dt * 10;
+    drawStickman(ctx);
+  }
+
+  if (gameState === 'PLAYING') {
+    // Speed up
+    gameSpeed = Math.min(gameSpeed + CONFIG.SPEED_INCREMENT * gameSpeed * dt, CONFIG.GAME_SPEED_MAX);
+
+    // Score
+    score += CONFIG.SCORE_PER_SECOND * (gameSpeed / CONFIG.GAME_SPEED_INITIAL) * dt;
+    scoreDisplay.textContent = Math.floor(score);
+
+    // Level complete check
+    if (score >= CONFIG.LEVEL_SCORE_TARGET) {
+      triggerLevelComplete();
+    }
+
+    // Difficulty milestones
+    const newLevel = Math.floor(score / CONFIG.MILESTONE_INTERVAL);
+    if (newLevel > difficultyLevel) {
+      difficultyLevel = newLevel;
+      playMilestoneSound();
+    }
+
+    // Stickman physics
+    stickman.wasGrounded = stickman.isGrounded;
+    if (!stickman.isGrounded) {
+      stickman.vy += CONFIG.GRAVITY * dt;
+      const prevY = stickman.y;
+      stickman.y += stickman.vy * dt;
+
+      // Platform landing (only when falling)
+      if (stickman.vy > 0) {
+        for (const p of platforms) {
+          if (stickman.x >= p.x && stickman.x <= p.x + p.w &&
+              prevY <= p.y && stickman.y >= p.y) {
+            stickman.y = p.y;
+            stickman.vy = 0;
+            stickman.isGrounded = true;
+            stickman.jumpsLeft = 2;
+            stickman.currentPlatform = p;
+            playLandSound();
+            spawnDust(stickman.x, p.y);
+            break;
+          }
+        }
+      }
+
+      // Ground landing
+      if (stickman.y >= GROUND_Y) {
+        stickman.y = GROUND_Y;
+        stickman.vy = 0;
+        stickman.isGrounded = true;
+        stickman.jumpsLeft = 2;
+        stickman.currentPlatform = null;
+        playLandSound();
+        spawnDust(stickman.x, GROUND_Y);
+      }
+    }
+
+    // Fall off platform when it scrolls past
+    if (stickman.currentPlatform) {
+      const p = stickman.currentPlatform;
+      if (stickman.x < p.x || stickman.x > p.x + p.w) {
+        stickman.currentPlatform = null;
+        stickman.isGrounded = false;
+      }
+    }
+
+    // Running animation
+    stickman.animPhase += dt * (8 + gameSpeed * 0.012);
+
+    // Dust while running
+    const dustY = stickman.currentPlatform ? stickman.currentPlatform.y : GROUND_Y;
+    if (stickman.isGrounded && Math.random() < 0.3) {
+      spawnDust(stickman.x - 5, dustY);
+    }
+
+    // Obstacle spawning
+    distSinceLastObstacle += gameSpeed * dt;
+    if (distSinceLastObstacle >= nextObstacleGap) {
+      spawnObstacle();
+      distSinceLastObstacle = 0;
+      nextObstacleGap = pickObstacleGap();
+    }
+
+    // Platform spawning
+    distSinceLastPlatform += gameSpeed * dt;
+    if (distSinceLastPlatform >= nextPlatformGap) {
+      spawnPlatform();
+      distSinceLastPlatform = 0;
+      nextPlatformGap = pickPlatformGap();
+    }
+
+    // Update platforms
+    for (let i = platforms.length - 1; i >= 0; i--) {
+      platforms[i].x -= gameSpeed * dt;
+      if (platforms[i].x + platforms[i].w < -50) {
+        if (stickman.currentPlatform === platforms[i]) {
+          stickman.currentPlatform = null;
+          stickman.isGrounded = false;
+        }
+        platforms.splice(i, 1);
+      }
+    }
+
+    // Update obstacles
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      const obs = obstacles[i];
+      obs.x -= gameSpeed * dt;
+
+      if (!obs.scored && obs.x + obs.w < stickman.x) {
+        obs.scored = true;
+        score += CONFIG.OBSTACLE_BONUS;
+        playScorePopSound();
+        spawnScorePopup(obs.x + obs.w / 2, GROUND_Y - obs.h - 20, `+${CONFIG.OBSTACLE_BONUS}`);
+      }
+
+      if (obs.x + obs.w < -50) {
+        obstacles.splice(i, 1);
+      }
+    }
+
+    // Collision detection (forgiving hitboxes) — skip if level just completed
+    if (gameState === 'PLAYING') {
+      const s = CONFIG.STICKMAN_SCALE;
+      const bodyH = (25 + 22 + 8) * s;
+      const sBox = {
+        x: stickman.x - 8 * s,
+        y: stickman.y - bodyH + 5 * s,
+        w: 16 * s,
+        h: bodyH - 10 * s,
+      };
+
+      for (const obs of obstacles) {
+        const oBox = {
+          x: obs.x + 3,
+          y: GROUND_Y - obs.h + 3,
+          w: obs.w - 6,
+          h: obs.h - 6,
+        };
+        if (sBox.x < oBox.x + oBox.w && sBox.x + sBox.w > oBox.x &&
+            sBox.y < oBox.y + oBox.h && sBox.y + sBox.h > oBox.y) {
+          triggerGameOver();
+          break;
+        }
+      }
+    }
+
+    // Draw platforms
+    platforms.forEach(p => drawPlatform(ctx, p));
+
+    // Draw obstacles
+    obstacles.forEach(obs => drawObstacle(ctx, obs));
+
+    // Draw stickman
+    drawStickman(ctx);
+
+    // Speed lines at high velocity
+    if (gameSpeed > CONFIG.GAME_SPEED_INITIAL * 1.8) {
+      const intensity = Math.min((gameSpeed - CONFIG.GAME_SPEED_INITIAL * 1.8) / 300, 0.3);
+      ctx.strokeStyle = `rgba(255,255,255,${intensity})`;
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 5; i++) {
+        const ly = Math.random() * H * 0.7;
+        const lx = Math.random() * W;
+        const ll = 30 + Math.random() * 60;
+        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx - ll, ly); ctx.stroke();
+      }
+    }
+  }
+
+  if (gameState === 'GAME_OVER') {
+    gameOverTimer += dt;
+
+    stickman.deathRotation += dt * 5;
+    stickman.deathVy += 600 * dt;
+    stickman.y += stickman.deathVy * dt;
+
+    obstacles.forEach(obs => drawObstacle(ctx, obs));
+
+    if (stickman.y < H + 200) {
+      drawStickman(ctx);
+    }
+  }
+
+  if (gameState === 'LEVEL_COMPLETE') {
+    levelCompleteTimer += dt;
+    obstacles.forEach(obs => drawObstacle(ctx, obs));
+    drawStickman(ctx);
+  }
+
+  // ── Particles ──
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 80 * dt;
+    const alpha = p.life / p.maxLife;
+    ctx.fillStyle = `rgba(200,180,150,${alpha * 0.6})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ── Score Popups ──
+  for (let i = scorePopups.length - 1; i >= 0; i--) {
+    const sp = scorePopups[i];
+    sp.life -= dt;
+    if (sp.life <= 0) { scorePopups.splice(i, 1); continue; }
+    const progress = 1 - sp.life / sp.maxLife;
+    const alpha = 1 - progress;
+    const yOff = progress * 40;
+    ctx.fillStyle = `rgba(255,255,100,${alpha})`;
+    ctx.font = `bold ${16 * CONFIG.STICKMAN_SCALE}px 'Segoe UI', Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(sp.text, sp.x, sp.y - yOff);
+  }
+
+  ctx.restore();
+  requestAnimationFrame(gameLoop);
+}
+
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
